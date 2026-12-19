@@ -44,6 +44,14 @@ With two targets, **Simulate Scan** and **Test Program** run on both CPUs. A sin
 
 Use **Show Generated Assembly** to inspect the compiler output and **Disassemble ROM** to inspect an existing image. Hover over the status bar item for ROM usage, code size, scan timing, peak stack use and power.
 
+## Test a factory controller BIOS
+
+1. In **Create PLC Project**, choose **BIOS · C · SRAM** in a new folder. Open `boot.c` and run **Test Program**. Each target starts once. With 65,536 bytes of SRAM, the firmware prints `SRAM OK` and returns `POST=HANDOFF`.
+2. Change `ram` to `32768` in `mi-plc.json`. The original test should fail with `@HOLD` equal to 64. Set `expect` to `{"@HOLD":64,"@VIDEO":0,"@TTY_BYTES":9}` to check this path. The ninth byte is the newline. Restore the original settings before building a bootable ROM.
+3. Run **Build ROM**. In Minecraft, fit a blank chip in **B** on a stopped factory controller. Open **BIOS**, drag in `build/boot.mirm` and confirm the target. Keep the source folder for future edits. Removing the B chip while stopped restores the built-in console.
+
+For the register display, choose **BIOS · RISC ASM** or **BIOS · CISC ASM** and select the installed CPU. The template includes the scrolling routine and font. Hover over `SVC #24` or `INT 24` to see how the firmware installs the display entry. The test checks `@VIDEO=1`. Build and import `build/diagnostic.mirm` into B. The editor tests a cold start with an empty main socket. Use the [CLI](https://github.com/MuXue1230-owo/ModernIndustry/tree/main/mi-plc) for tests with a main or rescue image.
+
 ## Use local and shared C headers
 
 A C project starts with a `mi-plc.json` file like this one.

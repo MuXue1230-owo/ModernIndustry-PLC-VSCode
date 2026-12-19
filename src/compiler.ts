@@ -124,6 +124,12 @@ export function execute(settings: Pick<Settings,'java'|'jar'>, job: Invocation, 
 export function metrics(output: string): string {
     const sections = output.split(/(?=^\w+ MIRM=)/m);
     return sections.flatMap(section => {
+        const bios = section.match(/^(\w+) MIRM=(\d+) B TEXT=(\d+) B user=\d+ B BIOS cycles=(\d+)\/(\d+) hold=(-?\d+) video=(basic|custom)/m);
+        if (bios) {
+            const [, sku, bytes, text, cycles, limit, hold, video] = bios;
+            return [sku.toUpperCase(), 'BIOS', bytes + ' B ROM', text + ' B TEXT', cycles + '/' + limit + ' cyc',
+                hold === '0' ? 'HANDOFF' : 'HOLD ' + hold, 'video ' + video].join(' · ');
+        }
         const summary = section.match(/^(\w+) MIRM=(\d+) B TEXT=(\d+) B user=(\d+) B .*scan=(\d+) tick budget=(\d+)/m);
         if (!summary) return [];
         const [, sku, bytes, text, , period, budget] = summary;

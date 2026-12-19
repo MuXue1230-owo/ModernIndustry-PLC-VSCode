@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, dirname, resolve, join } from 'node:path';
@@ -21,8 +22,18 @@ await writeFile('out/compiler.json', JSON.stringify({ ...lock, sha256 }, null, 2
 for (const file of await readdir(join(sdk, 'mi-plc/include'))) {
     if (file.endsWith('.h')) await copyFile(join(sdk, 'mi-plc/include', file), join('out/include', file));
 }
-for (const file of ['drain.st', 'drain.c', 'drain.mrasm', 'drain.mcasm']) {
+for (const file of ['drain.st', 'drain.c', 'drain.mrasm', 'drain.mcasm', 'boot.c']) {
     await copyFile(join(sdk, 'mi-plc/examples', file), join('out/examples', file));
+}
+
+// Generate editable B-chip sources from the exact firmware shipped with the compiler.
+const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
+for (const cpu of ['risc_2', 'cisc_2', 'cisc_3']) {
+    const asm = execFileSync(java, ['-Dfile.encoding=UTF-8', '-jar', compiler, 'bios-example', cpu],
+        { encoding: 'utf8', windowsHide: true, timeout: 30000 }).replaceAll('\r\n', '\n');
+    if (!asm.includes('#@target bios\n') || !asm.includes('debug_console:')) throw new Error('Bad BIOS image for ' + cpu);
+    const file = cpu === 'risc_2' ? 'diagnostic.mrasm' : cpu === 'cisc_2' ? 'diagnostic.mcasm' : 'diagnostic32.mcasm';
+    await writeFile(join('out/examples', file), asm);
 }
 
 // The instruction manual is generated from MI's two decoders. Use its mnemonics, operands and cycle prices.

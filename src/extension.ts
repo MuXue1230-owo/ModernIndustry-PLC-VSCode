@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { execute, metrics, Result } from './compiler';
 import { Action, Cpu, cpus, ext, inside, invocation, isMiC, javaBin, languages, locate, project, Settings } from './project';
 import { TaskProvider } from './tasks';
-import { template, templates } from './templates';
+import { template, templateEntry, templates } from './templates';
 
 let client: LanguageClient | undefined;
 let sdk: string;
@@ -128,13 +128,20 @@ async function chooseCPU() {
 async function createProject() {
     trusted();
     const selection = await window.showQuickPick((Object.keys(templates) as (keyof typeof templates)[])
-        .map(id => ({ id, label: templates[id], description: 'main.' + id })), { title: tr('新建 PLC 项目', 'New PLC project') });
+        .map(id => ({ id, label: templates[id], description: templateEntry(id) })), { title: tr('新建 PLC 项目', 'New PLC project') });
     if (!selection) return;
+    let targets: Cpu[] | undefined;
+    if (selection.id === 'bios_risc' || selection.id === 'bios_cisc') {
+        const family = selection.id === 'bios_risc' ? 'risc_' : 'cisc_';
+        const cpu = await targetList(cpus.filter(id => id.startsWith(family)), false);
+        if (!cpu || Array.isArray(cpu)) return;
+        targets = [cpu.id];
+    }
     const folders = await window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
         openLabel: tr('选择项目目录', 'Select project folder') });
     if (!folders?.length) return;
     const folder = folders[0].fsPath;
-    const t = template(selection.id, sdk);
+    const t = template(selection.id, sdk, targets);
     for (const name of t.files.keys()) if (existsSync(join(folder, name)))
         throw new Error(tr('已有同名文件，未写入', 'A file already exists. No files were written') + ' · ' + name);
     for (const [name, text] of t.files) {

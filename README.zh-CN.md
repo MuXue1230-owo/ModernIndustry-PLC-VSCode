@@ -23,6 +23,14 @@
 
 单目标镜像装到另一架构时会触发 `POST_04_ARCH_MISMATCH`。想分开保存时，为每个目标使用独立项目目录，或在 [CLI](https://github.com/MuXue1230-owo/ModernIndustry/tree/main/mi-plc) 里指定不同的输出文件名。
 
+## 试启动一片工厂中控 BIOS
+
+1. 在空目录新建项目，选 **BIOS · C · SRAM**。打开 `boot.c`，执行 **测试程序**。两个目标各自启动一次。装有 65,536 字节 SRAM 时，程序打印 `SRAM OK`，返回 `POST=HANDOFF`。
+2. 把 `mi-plc.json` 中的 `ram` 改成 `32768`，再跑一次。原来的断言会失败，`@HOLD` 实测为 64。把 `expect` 改为 `{"@HOLD":64,"@VIDEO":0,"@TTY_BYTES":9}` 就能验证这个停机分支。第九个字节是换行符。准备烧录时把参数和断言改回去。
+3. 执行 **编译 ROM**。在游戏里停下工厂中控，往 **B 槽** 装一片空白 ROM。打开 **BIOS**，拖入 `build/boot.mirm` 并核对目标。保留项目目录供以后编辑。停机拔下 B 片即可恢复内置控制台。
+
+要看寄存器，选 **BIOS · RISC ASM** 或 **BIOS · CISC ASM**，再选实际安装的 CPU。模板包含滚屏例程和字库。悬停在 `SVC #24` 或 `INT 24` 上可以查看如何设置显示入口。测试应通过 `@VIDEO=1`，生成的 `build/diagnostic.mirm` 也装在 B 槽。编辑器模拟主片为空的冷启动。需要带着主片或恢复片试启动时，使用 [CLI](https://github.com/MuXue1230-owo/ModernIndustry/tree/main/mi-plc)。
+
 ## C 项目和头文件
 
 ```json

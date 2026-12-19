@@ -22,6 +22,18 @@ test('each of the 257 forms has an architecture-specific grammar entry, includin
     }
 });
 
+test('B-chip hints distinguish the instruction, architecture and operand from comments', () => {
+    const r = source('mi-risc-asm', '    SVC #24  ; INT 23\n#@target bi\n    SVC #16 ; SVC #24\n');
+    const c = source('mi-cisc-asm', 'INT 0x17\n; INT 24\nINT 1\n');
+    const hint = (unit, line, character) => nav(unit).hover(unit.uri, { line, character })?.contents.value;
+    assert.match(hint(r, 0, 5), /BIOS 24.*R0.*显示入口/);
+    assert.match(hint(r, 2, 5), /BIOS 16.*终端/);
+    assert.match(hint(c, 0, 1), /BIOS 23.*DX:AX.*停机/);
+    assert.equal(hint(c, 1, 3), undefined);
+    assert.doesNotMatch(hint(c, 2, 1), /BIOS/);
+    assert.ok(nav(r).completions(r.uri, { line: 1, character: 11 }).some(i => i.label === 'bios' && i.detail.includes('B 槽')));
+});
+
 test('ST and C formatting is idempotent and leaves comments, strings and macros intact', () => {
     const st = source('mi-st','IF x THEN\r\ny := 3;\r\nELSE\r\ny := 0;\r\nEND_IF\r\n');
     assert.equal(api.format(st, 2, true),'IF x THEN\r\n  y := 3;\r\nELSE\r\n  y := 0;\r\nEND_IF\r\n');

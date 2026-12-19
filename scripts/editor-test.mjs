@@ -27,6 +27,13 @@ await writeFile(join(pump, 'main.c'), [
     '#include <miplcstd.h>', '#include "plant.h"', '#include <factory:limits.h>',
     'void scan(void) {', 'mi_write_bool("drain.RUN", mi_read_i32(FLOOD_SENSOR) >= WATER_LEVEL);', '}', '',
 ].join('\n'));
+const bios = join(folder, 'firmware');
+await mkdir(bios, { recursive: true });
+await writeFile(join(bios, 'mi-plc.json'), JSON.stringify({
+    source: 'diagnostic.mcasm', targets: ['cisc_3'], central: true, ram: 65536, rom: 16384,
+    expect: { '@HOLD': 0, '@VIDEO': 1 },
+}));
+await writeFile(join(bios, 'diagnostic.mcasm'), await readFile(join(extension, 'out/examples/diagnostic32.mcasm')));
 const exe = process.env.MI_VSCODE ?? await downloadAndUnzipVSCode(process.env.MI_VSCODE_VERSION ?? 'stable');
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

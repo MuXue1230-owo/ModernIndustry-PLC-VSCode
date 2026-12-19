@@ -100,6 +100,29 @@ function include(row: Line) {
     return row.raw.match(/^\s*#\s*include\s*([<"])([^>"]+)/);
 }
 
+// The B chip uses decimal SVC/INT identifiers. Only match a literal operand on the hovered instruction.
+const biosServices: Record<number, [string, string]> = {
+    16: ['Write one TTY byte', '输出一个终端字节'],
+    18: ['Video command, x, y, last x', '显示命令、起始列、行、终止列'],
+    19: ['Read a rescue ROM byte by offset', '按偏移读恢复片的一个字节'],
+    20: ['POST only · read a main ROM byte by offset', '仅自检 · 按偏移读主片的一个字节'],
+    21: ['Hardware selector · 8 installed SRAM, 9 video, 10/11 main capacity/size at POST',
+        '硬件选择器 · 8 总 SRAM，9 显存，10/11 自检时主片容量和镜像长度'],
+    23: ['POST only · hold reason, 0 to hand off', '仅自检 · 停机原因码，0 表示放行'],
+    24: ['POST only · install display entry, 0 for the built-in console', '仅自检 · 设置显示入口，0 使用内置控制台'],
+};
+
+function biosHint(row: Line, risc: boolean, zh: boolean) {
+    const match = row.code.match(risc ? /^\s*(?:\S+:\s*)?SVC\s+#(0x[\da-f]+|\d+)\s*$/i
+        : /^\s*(?:\S+:\s*)?INT\s+(0x[\da-f]+|\d+)\s*$/i);
+    if (!match) return;
+    const id = Number(match[1]), info = biosServices[id];
+    if (!info) return;
+    const reg = id === 18 ? (risc ? 'R0–R3' : 'AX/CX/DX/BX · EAX/ECX/EDX/EBX')
+        : risc ? 'R0' : [19,20,23].includes(id) ? 'DX:AX / EAX' : 'AX / EAX';
+    return 'BIOS ' + id + ' · ' + reg + ' · ' + info[zh ? 1 : 0];
+}
+
 export class Navigation {
     private readonly entries = new Map<string, { unit: Unit; rows: Line[]; defs: Definition[] }>();
     constructor(readonly group: Sources, readonly isa: Isa, readonly zh: boolean) {
@@ -168,6 +191,10 @@ export class Navigation {
                 .sort((a,b) => b.name.length - a.name.length)[0];
             const forms = ops.filter(o => best ? o.name === best.name : mnemonic(o.name) === name);
             value = forms.map(o => instructionForm(o, this.zh)).join('\n');
+            if (name === 'SVC' || name === 'INT') {
+                const hint = biosHint(hit.entry.rows[pos.line], hit.entry.unit.language === 'mi-risc-asm', this.zh);
+                if (hint) value += '\n' + hint;
+            }
         }
         if (!value) return;
         return { contents: { kind: 'plaintext', value } };
@@ -177,6 +204,12 @@ export class Navigation {
         const entry = this.entries.get(uri);
         if (!entry) return [];
         const left = entry.rows[pos.line]?.raw.slice(0, pos.character) ?? '';
+        if (entry.unit.language !== 'mi-basic' && /^\s*#@target\s+\w*$/i.test(left)) {
+            return ['plc','central','bios'].map(label => ({
+                label, kind: K.Value, detail: label === 'bios'
+                    ? (this.zh ? '工厂中控 B 槽，执行一次自检' : 'Factory controller socket B, one POST') : '#@target ' + label,
+            }));
+        }
         const open = left.match(/^\s*#\s*include\s*([<"])([^>"]*)$/);
         if (open) {
             const at = pos.character - open[2].length;

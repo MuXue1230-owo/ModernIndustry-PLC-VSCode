@@ -26,7 +26,7 @@ function make(id, name = id, targets) {
 const preview = (p, changes = [], action = 'simulate') =>
     machine.request(readFileSync(p.entry, 'utf8'), changes, api.invocation(p, action));
 
-test('all nine templates run in the same Java compiler and satisfy their output assertions', async t => {
+test('all project templates run in the same Java compiler and satisfy their output assertions', async t => {
     for (const id of Object.keys(api.templates)) {
         await t.test(id, async () => {
             const p = make(id);
@@ -38,10 +38,52 @@ test('all nine templates run in the same Java compiler and satisfy their output 
                 assert.ok(api.metrics(result.stdout).includes(target.toUpperCase()));
                 assert.ok(output.stdout.includes(target + ' MIRM='));
             }
-            assert.equal(result.stdout.replace(/^MIRM_SHA256=\w+\r?\n/, '').replace(/^.+?=1\.0\r?\n/gm, ''),
-                output.stdout.replace(/^.+?=1\.0\r?\n/gm, ''));
+            const observed = output.stdout.split(/\r?\n/).filter(line =>
+                Object.keys(p.config.expect).some(key => line.startsWith(key + '=')));
+            assert.equal(observed.length, p.config.targets.length * Object.keys(p.config.expect).length);
+            const summary = output.stdout.split(/\r?\n/).filter(line => !observed.includes(line)).join('\n');
+            assert.equal(result.stdout.replace(/^MIRM_SHA256=\w+\r?\n/, '').replaceAll('\r\n','\n'), summary);
         });
     }
+});
+
+test('all five CPUs install the editable BIOS console and produce the same bytes on disk and in memory', async t => {
+    for (const cpu of api.cpus) await t.test(cpu, async () => {
+        const p = make(cpu.startsWith('risc') ? 'bios_risc' : 'bios_cisc', 'diagnostic-' + cpu, [cpu]);
+        const live = await preview(p);
+        assert.equal(live.code, 0, live.stderr);
+        assert.match(api.metrics(live.stdout), /BIOS .* cyc · HANDOFF · video custom/);
+        assert.match(live.stdout, /POST=HANDOFF/);
+        const saved = await api.execute(cfg, api.invocation(p, 'build'));
+        assert.equal(saved.code, 0, saved.stderr);
+        const image = readFileSync(p.output);
+        assert.equal(image.subarray(0, 4).toString(), 'MIRM');
+        assert.equal(hash(image), live.stdout.match(/MIRM_SHA256=(\w+)/)[1]);
+        assert.equal(image[4], cpu.startsWith('risc') ? 1 : 2);
+        const loop = cpu.startsWith('risc') ? 'B main' : 'JMP main';
+        const bad = readFileSync(p.entry, 'utf8').replace(/^main:\s*\n.*$/m, 'main:\n    ' + loop);
+        writeFileSync(p.entry, bad);
+        const fault = await api.execute(cfg, api.invocation(p, 'build'));
+        assert.notEqual(fault.code, 0, fault.stdout);
+        assert.match(fault.stderr, /WATCHDOG/i);
+        assert.deepEqual(readFileSync(p.output), image);
+    });
+});
+
+test('POST on a small SRAM chip retains the HOLD code and TTY length for both targets', async () => {
+    const p = make('bios_c', 'hold');
+    p.config.ram = 32768;
+    const live = await preview(p);
+    assert.equal(live.code, 0, live.stderr);
+    assert.match(api.metrics(live.stdout), /HOLD 64 · video basic/);
+    assert.match(live.stdout, /POST=HOLD TTY=ADD SRAM\\x0a/);
+    const failed = await api.execute(cfg, api.invocation(p, 'test'));
+    assert.notEqual(failed.code, 0);
+    assert.match(failed.stderr, /@HOLD expected .* got 64/);
+    p.config.expect = { '@HOLD': 64, '@VIDEO': 0, '@TTY_BYTES': 9 };
+    const passed = await api.execute(cfg, api.invocation(p, 'test'));
+    assert.equal(passed.code, 0, passed.stderr);
+    assert.equal(passed.stdout.match(/^@HOLD=64$/gm)?.length, 2);
 });
 
 test('one and two target builds preserve their machine code, hashes and the last successful ROM', async () => {

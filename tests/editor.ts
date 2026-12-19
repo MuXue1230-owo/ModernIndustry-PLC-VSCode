@@ -58,7 +58,7 @@ export async function run() {
     assert.equal(bytes.subarray(0, 4).toString(), 'MIRM');
     assert.equal((await cmd<Result>('miPlc.test', main))?.code, 0);
     const tasks = await vs.tasks.fetchTasks({ type: 'mi-plc' });
-    const build = tasks.find(t => t.definition.action === 'build' && t.definition.project.endsWith('mi-plc.json'));
+    const build = tasks.find(t => t.definition.action === 'build' && /(?:^|[\\/])pump[\\/]mi-plc\.json$/.test(t.definition.project));
     assert.ok(build);
     renameSync(image.fsPath, image.fsPath + '.reference');
     const execution = await vs.tasks.executeTask(build);
@@ -84,8 +84,21 @@ export async function run() {
     assert.equal(asm.languageId, 'mi-risc-asm');
     const hover = await until(async () => (await cmd<vs.Hover[]>('vscode.executeHoverProvider', asm.uri, new vs.Position(2, 5)))?.[0], 'MI ISA hover');
     assert.match(hover.contents.map(c => typeof c === 'string' ? c : c.value).join(' '), /0x[0-9A-F]+/);
+    const bios = await workspace.openTextDocument(path('firmware/diagnostic.mcasm'));
+    await window.showTextDocument(bios);
+    assert.equal(bios.languageId, 'mi-cisc-asm');
+    const interrupt = bios.positionAt(bios.getText().indexOf('INT 24') + 1);
+    const service = await until(async () => (await cmd<vs.Hover[]>('vscode.executeHoverProvider', bios.uri, interrupt))?.[0], 'BIOS hover');
+    assert.match(service.contents.map(c => typeof c === 'string' ? c : c.value).join(' ').replaceAll('&nbsp;', ' '), /BIOS 24/);
+    const post = await cmd<Result>('miPlc.test', bios.uri);
+    assert.equal(post?.code, 0, post?.stderr);
+    assert.match(post!.stdout, /POST=HANDOFF/);
+    assert.match(post!.stdout, /@VIDEO=1/);
+    const firmware = await cmd<Result>('miPlc.build', bios.uri);
+    assert.equal(firmware?.code, 0, firmware?.stderr);
+    assert.equal(readFileSync(path('firmware/build/diagnostic.mirm').fsPath).subarray(0,4).toString(), 'MIRM');
     const other = await workspace.openTextDocument(path('other.c'));
     assert.notEqual(other.languageId, 'mi-c');
     assert.deepEqual(readFileSync(image.fsPath), bytes);
-    writeFileSync(join(root, 'passed.txt'), 'LSP diagnostics, headers, navigation, formatting, ISA hover, tasks, dual image and tests OK\n');
+    writeFileSync(join(root, 'passed.txt'), 'LSP diagnostics, headers, navigation, formatting, ISA hover, tasks, dual image, B-chip POST and tests OK\n');
 }
