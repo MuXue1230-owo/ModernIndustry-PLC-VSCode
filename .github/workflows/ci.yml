@@ -1,0 +1,65 @@
+name: VSIX
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vsix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out extension and pinned compiler
+        shell: bash
+        run: |
+          set -eu
+          checkout() {
+            local url="$1" revision="$2" dir="$3" fmt=sha1
+            if [ "${#revision}" = 64 ]; then fmt=sha256; fi
+            git init -q --object-format="$fmt" "$dir"
+            git -C "$dir" remote add origin "$url"
+            for i in 1 2 3; do
+              git -C "$dir" fetch -q --depth=1 --no-tags origin "$revision" && break
+              sleep $((i * 4))
+            done
+            git -C "$dir" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$dir" rev-parse HEAD)" = "$revision"
+          }
+          checkout "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA" .
+          checkout https://github.com/MuXue1230-owo/ModernIndustry.git "$(jq -r .revision sdk.lock.json)" build/ModernIndustry
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build MI PLC CLI
+        working-directory: build/ModernIndustry
+        run: |
+          chmod +x gradlew
+          ./gradlew :mi-plc:cliJar --console=plain --no-daemon
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      - run: npm run package
+      - name: Launch the packaged extension in VS Code
+        run: |
+          unzip -q build/modernindustry-plc.vsix -d build/vsix
+          MI_TEST_EXTENSION="$PWD/build/vsix/extension" xvfb-run -a npm run test:editor
+      - uses: actions/upload-artifact@v5
+        with:
+          name: modernindustry-plc
+          path: build/modernindustry-plc.vsix
+          if-no-files-found: error

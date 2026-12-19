@@ -1,0 +1,20 @@
+{
+  "description": "Build, check and simulate ModernIndustry PLC programs for RISC and CISC controllers.",
+  "trust": "Trust this workspace to run the Java compiler and build tasks.",
+  "task.project": "Path to mi-plc.json relative to the workspace folder.",
+  "cmd.newProject": "Create PLC Project",
+  "cmd.build": "Build ROM",
+  "cmd.check": "Check Program",
+  "cmd.simulate": "Simulate Scan",
+  "cmd.test": "Test Program",
+  "cmd.showAssembly": "Show Generated Assembly",
+  "cmd.disassemble": "Disassemble ROM",
+  "cmd.selectCPU": "Select CPU Targets",
+  "cmd.headers": "Open Control Header",
+  "cmd.miC": "Use MI C for This File",
+  "conf.java": "Java 21+ executable. Defaults to JAVA_HOME, then PATH.",
+  "conf.cliJar": "Optional local MI PLC compiler JAR. Leave empty for the bundled build.",
+  "conf.diagnostics": "Check open programs with the MI compiler.",
+  "conf.target": "Default CPU when a project does not set targets.",
+  "conf.locale": "Language used for source hints and diagnostic explanations."
+}

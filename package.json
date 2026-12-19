@@ -1,0 +1,374 @@
+{
+  "name": "modernindustry-plc",
+  "displayName": "ModernIndustry PLC",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "MuXue1230-owo",
+  "private": true,
+  "license": "LGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode.git"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "main": "./out/extension.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:editor": "node scripts/editor-test.mjs",
+    "vscode:prepublish": "npm run check && npm run build",
+    "package": "vsce package --no-dependencies --out build/modernindustry-plc.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1",
+    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver-textdocument": "1.0.12",
+    "vscode-uri": "3.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/vscode": "1.95.0",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "^0.27.0",
+    "typescript": "5.9.3"
+  },
+  "keywords": [
+    "ModernIndustry",
+    "PLC",
+    "Minecraft",
+    "CISC",
+    "RISC"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/mi-plc.json",
+    "onTaskType:mi-plc"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%trust%",
+      "restrictedConfigurations": [
+        "miPlc.java",
+        "miPlc.cliJar"
+      ]
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "mi-risc-asm",
+        "aliases": [
+          "MI RISC Assembly",
+          "mi-risc-asm"
+        ],
+        "extensions": [
+          ".mrasm"
+        ],
+        "configuration": "./language/assembly.json"
+      },
+      {
+        "id": "mi-cisc-asm",
+        "aliases": [
+          "MI CISC Assembly",
+          "mi-cisc-asm"
+        ],
+        "extensions": [
+          ".mcasm"
+        ],
+        "configuration": "./language/assembly.json"
+      },
+      {
+        "id": "mi-ladder",
+        "aliases": [
+          "MI Ladder Diagram",
+          "mi-ladder"
+        ],
+        "extensions": [
+          ".ld"
+        ],
+        "configuration": "./language/plc.json"
+      },
+      {
+        "id": "mi-fbd",
+        "aliases": [
+          "MI Function Block Diagram",
+          "mi-fbd"
+        ],
+        "extensions": [
+          ".fbd"
+        ],
+        "configuration": "./language/plc.json"
+      },
+      {
+        "id": "mi-sfc",
+        "aliases": [
+          "MI Sequential Function Chart",
+          "mi-sfc"
+        ],
+        "extensions": [
+          ".sfc"
+        ],
+        "configuration": "./language/plc.json"
+      },
+      {
+        "id": "mi-st",
+        "aliases": [
+          "MI Structured Text",
+          "mi-st"
+        ],
+        "extensions": [
+          ".st"
+        ],
+        "configuration": "./language/plc.json"
+      },
+      {
+        "id": "mi-c",
+        "aliases": [
+          "MI C",
+          "mi-c"
+        ],
+        "extensions": [
+          ".mi.c",
+          ".mi.h"
+        ],
+        "configuration": "./language/c.json"
+      },
+      {
+        "id": "mi-mixed",
+        "aliases": [
+          "MI PLC",
+          "mi-mixed"
+        ],
+        "extensions": [
+          ".mipl",
+          ".miplc"
+        ],
+        "configuration": "./language/plc.json"
+      },
+      {
+        "id": "mi-basic",
+        "aliases": [
+          "MI Basic Controller",
+          "mi-basic"
+        ],
+        "extensions": [
+          ".rules"
+        ],
+        "configuration": "./language/plc.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mi-risc-asm",
+        "scopeName": "source.mi-risc-asm",
+        "path": "./out/syntax/mi-risc-asm.json"
+      },
+      {
+        "language": "mi-cisc-asm",
+        "scopeName": "source.mi-cisc-asm",
+        "path": "./out/syntax/mi-cisc-asm.json"
+      },
+      {
+        "language": "mi-ladder",
+        "scopeName": "source.mi-ladder",
+        "path": "./out/syntax/mi-ladder.json"
+      },
+      {
+        "language": "mi-fbd",
+        "scopeName": "source.mi-fbd",
+        "path": "./out/syntax/mi-fbd.json"
+      },
+      {
+        "language": "mi-sfc",
+        "scopeName": "source.mi-sfc",
+        "path": "./out/syntax/mi-sfc.json"
+      },
+      {
+        "language": "mi-st",
+        "scopeName": "source.mi-st",
+        "path": "./out/syntax/mi-st.json"
+      },
+      {
+        "language": "mi-c",
+        "scopeName": "source.mi-c",
+        "path": "./out/syntax/mi-c.json"
+      },
+      {
+        "language": "mi-mixed",
+        "scopeName": "source.mi-mixed",
+        "path": "./out/syntax/mi-mixed.json"
+      },
+      {
+        "language": "mi-basic",
+        "scopeName": "source.mi-basic",
+        "path": "./out/syntax/mi-basic.json"
+      }
+    ],
+    "configuration": {
+      "title": "ModernIndustry PLC",
+      "properties": {
+        "miPlc.java": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "%conf.java%"
+        },
+        "miPlc.cliJar": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "%conf.cliJar%"
+        },
+        "miPlc.diagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "%conf.diagnostics%"
+        },
+        "miPlc.target": {
+          "type": "string",
+          "enum": [
+            "risc_1",
+            "cisc_2",
+            "risc_2",
+            "cisc_3",
+            "risc_3"
+          ],
+          "default": "risc_2",
+          "description": "%conf.target%"
+        },
+        "miPlc.locale": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "zh",
+            "en"
+          ],
+          "default": "auto",
+          "description": "%conf.locale%"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "miPlc.newProject",
+        "title": "%cmd.newProject%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.build",
+        "title": "%cmd.build%",
+        "category": "ModernIndustry",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "miPlc.check",
+        "title": "%cmd.check%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.simulate",
+        "title": "%cmd.simulate%",
+        "category": "ModernIndustry",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "miPlc.test",
+        "title": "%cmd.test%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.showAssembly",
+        "title": "%cmd.showAssembly%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.disassemble",
+        "title": "%cmd.disassemble%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.selectCPU",
+        "title": "%cmd.selectCPU%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.headers",
+        "title": "%cmd.headers%",
+        "category": "ModernIndustry"
+      },
+      {
+        "command": "miPlc.miC",
+        "title": "%cmd.miC%",
+        "category": "ModernIndustry"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "miPlc.build",
+          "when": "editorLangId =~ /^mi-(risc-asm|cisc-asm|ladder|fbd|sfc|st|c|mixed|basic)$/ && isWorkspaceTrusted",
+          "group": "navigation@2"
+        },
+        {
+          "command": "miPlc.simulate",
+          "when": "editorLangId =~ /^mi-(risc-asm|cisc-asm|ladder|fbd|sfc|st|c|mixed|basic)$/ && isWorkspaceTrusted",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "mi-plc",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "build",
+              "check",
+              "test",
+              "simulate"
+            ]
+          },
+          "project": {
+            "type": "string",
+            "description": "%task.project%"
+          }
+        }
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "mi-plc.json",
+        "url": "./language/project.schema.json"
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "mi-plc",
+        "owner": "mi-plc",
+        "source": "MI PLC",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^(.+):(\\d+):(\\d+): (\\S+)\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "code": 4,
+          "message": 5
+        }
+      }
+    ]
+  }
+}

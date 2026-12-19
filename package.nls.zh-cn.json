@@ -1,0 +1,20 @@
+{
+  "description": "为 ModernIndustry 的 RISC 和 CISC 控制器编写、编译和模拟 PLC 程序。",
+  "trust": "信任工作区后才能运行 Java 编译器和构建任务。",
+  "task.project": "相对于工作区文件夹的 mi-plc.json 路径。",
+  "cmd.newProject": "新建 PLC 项目",
+  "cmd.build": "编译 ROM",
+  "cmd.check": "检查程序",
+  "cmd.simulate": "模拟扫描",
+  "cmd.test": "测试程序",
+  "cmd.showAssembly": "查看目标汇编",
+  "cmd.disassemble": "反汇编 ROM",
+  "cmd.selectCPU": "选择目标 CPU",
+  "cmd.headers": "查看控制库头文件",
+  "cmd.miC": "此文件使用 MI C",
+  "conf.java": "Java 21 及以上版本的可执行文件，默认从 JAVA_HOME 和 PATH 查找。",
+  "conf.cliJar": "可选的本地 MI PLC 编译器 JAR，留空使用插件内置版本。",
+  "conf.diagnostics": "用 MI 编译器检查已打开的程序。",
+  "conf.target": "项目未指定型号时使用的 CPU。",
+  "conf.locale": "源码提示和诊断说明使用的语言。"
+}

@@ -1,0 +1,10 @@
+node_modules/
+out/
+build/
+*.vsix
+*.log
+.vscode-test/
+*.mirm
+*.map
+*.mrobj
+*.mcobj

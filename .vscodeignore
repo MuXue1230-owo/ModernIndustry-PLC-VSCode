@@ -1,0 +1,10 @@
+**/*
+!package*.nls*.json
+!language/**
+!out/**
+!README.md
+!LICENSE
+!COPYING
+!CHANGELOG.md
+!package.json
+!THIRD_PARTY_NOTICES.txt
