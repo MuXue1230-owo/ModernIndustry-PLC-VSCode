@@ -4,7 +4,7 @@
 
 ## 试跑一台泵
 
-1. 安装 Java 21 或更高版本。VS Code 里打开扩展菜单，选择 **从 VSIX 安装**，选 `modernindustry-plc.vsix`。你可以从 [Actions](https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode/actions/workflows/ci.yml) 最近一次成功运行的产物中解压这个文件。
+1. 安装 Java 21 或更高版本。在 [VS Code 扩展市场](https://marketplace.visualstudio.com/items?itemName=MuXue1230-owo.modernindustry-plc) 点 **Install**，或运行 `code --install-extension MuXue1230-owo.modernindustry-plc`。离线安装可从 [Actions](https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode/actions/workflows/ci.yml) 下载构建产物，解压后用 VS Code 的 **从 VSIX 安装**。
 2. 打开一个你信任的目录，执行 **ModernIndustry · 新建 PLC 项目**，选 C，选择项目目录。打开 `main.c`。
 3. 执行 **测试程序**。模板给 `rig.FLOODED` 输入 1，检查 `drain.RUN` 是否为 1。把 `mi-plc.json` 的输入和预期输出都改成 0，保存后重测。状态栏悬停可查看目标、ROM、代码长度、扫描周期、栈峰值和功率。
 4. 执行 **编译 ROM**，得到 `build/main.mirm`。**查看目标汇编** 显示源码生成的指令，**反汇编 ROM** 则读取已经编译的镜像。烧录和运行前在游戏里核对绑定与硬件。离线模拟只检查控制逻辑，不会操作世界里的方块。
