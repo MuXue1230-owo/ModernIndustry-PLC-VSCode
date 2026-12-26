@@ -10,9 +10,9 @@ import { grammar } from './syntax.mjs';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 process.chdir(root);
 const lock = JSON.parse(await readFile('sdk.lock.json', 'utf8'));
-const sdk = [process.env.MI_SOURCE_DIR, 'build/ModernIndustry', '../ModernIndustry', '../MI']
+const sdk = [process.env.MI_SOURCE_DIR, 'build/IndustrialContinuum', 'build/ModernIndustry', '../IndustrialContinuum', '../ModernIndustry', '../MI']
     .filter(Boolean).map(folder => resolve(folder)).find(p => existsSync(join(p, 'mi-plc/build/libs/mi-plc-cli.jar')));
-if (!sdk) throw new Error('Build :mi-plc:cliJar in the pinned ModernIndustry checkout and set MI_SOURCE_DIR to its root.');
+if (!sdk) throw new Error('Build :mi-plc:cliJar in the pinned IndustrialContinuum checkout and set MI_SOURCE_DIR to its root.');
 
 await Promise.all(['out/syntax', 'out/include', 'out/examples', 'build'].map(d => mkdir(d, { recursive: true })));
 const compiler = join(sdk, 'mi-plc/build/libs/mi-plc-cli.jar');

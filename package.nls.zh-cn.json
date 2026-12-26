@@ -1,5 +1,5 @@
 {
-  "description": "为 ModernIndustry 的 RISC 和 CISC 控制器编写、编译和模拟 PLC 程序。",
+  "description": "为 Industrial Continuum（InCon）的 RISC 和 CISC 控制器编写、编译和模拟 PLC 程序。",
   "trust": "信任工作区后才能运行 Java 编译器和构建任务。",
   "task.project": "相对于工作区文件夹的 mi-plc.json 路径。",
   "cmd.newProject": "新建 PLC 项目",

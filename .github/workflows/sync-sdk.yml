@@ -1,0 +1,205 @@
+name: Sync Industrial Continuum SDK
+
+# Automatically updates sdk.lock.json, verifies the new compiler & tests, and opens a PR.
+# Triggered automatically via repository_dispatch when Industrial Continuum publishes a release,
+# or manually via workflow_dispatch.
+on:
+  repository_dispatch:
+    types: [incon-released]
+  workflow_dispatch:
+    inputs:
+      mod_version:
+        description: Industrial Continuum release version without v prefix (optional; defaults to main)
+        required: false
+        default: ''
+        type: string
+      commit:
+        description: Optional exact 64-hex Industrial Continuum commit SHA
+        required: false
+        default: ''
+        type: string
+      bump:
+        description: Extension version bump to apply in package.json
+        required: false
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - none
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-sdk
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out extension main branch
+        env:
+          TOKEN: ${{ secrets.VSCODE_SYNC_TOKEN || github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fmt=sha1
+          if [ "${#GITHUB_SHA}" = 64 ]; then fmt=sha256; fi
+          git init -q --object-format="$fmt" .
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth=1 origin refs/heads/main
+          git checkout -q -B main FETCH_HEAD
+
+      - name: Resolve target Industrial Continuum revision
+        id: target
+        env:
+          DISPATCH_VERSION: ${{ github.event.client_payload.version }}
+          DISPATCH_COMMIT: ${{ github.event.client_payload.commit }}
+          DISPATCH_REPO: ${{ github.event.client_payload.repository }}
+          INPUT_VERSION: ${{ inputs.mod_version }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_BUMP: ${{ inputs.bump }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO="${DISPATCH_REPO:-https://github.com/MuXue1230-owo/IndustrialContinuum.git}"
+          MOD_VER="${DISPATCH_VERSION:-$INPUT_VERSION}"
+          REV="${DISPATCH_COMMIT:-$INPUT_COMMIT}"
+          BUMP="${INPUT_BUMP:-patch}"
+
+          if [ -z "$REV" ]; then
+            if [ -n "$MOD_VER" ]; then
+              REV=$(git ls-remote "$REPO" "refs/tags/v$MOD_VER" | awk '{print $1}')
+            else
+              REV=$(git ls-remote "$REPO" refs/heads/main | awk '{print $1}')
+            fi
+          fi
+          [[ "$REV" =~ ^[0-9a-f]{40,64}$ ]]
+
+          CURRENT=$(jq -r .revision sdk.lock.json)
+          CURRENT_REPO=$(jq -r .repository sdk.lock.json)
+          if [ "$CURRENT" = "$REV" ] && [ "$CURRENT_REPO" = "$REPO" ]; then
+            echo "::notice::sdk.lock.json is already at $REV"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LABEL="${MOD_VER:-${REV:0:8}}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
+          echo "rev=$REV" >> "$GITHUB_OUTPUT"
+          echo "mod_version=$MOD_VER" >> "$GITHUB_OUTPUT"
+          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch pinned Industrial Continuum revision
+        if: steps.target.outputs.changed == 'true'
+        env:
+          REPO: ${{ steps.target.outputs.repo }}
+          REV: ${{ steps.target.outputs.rev }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fmt=sha1
+          if [ "${#REV}" = 64 ]; then fmt=sha256; fi
+          git init -q --object-format="$fmt" build/IndustrialContinuum
+          git -C build/IndustrialContinuum remote add origin "$REPO"
+          for i in 1 2 3; do
+            git -C build/IndustrialContinuum fetch -q --depth=1 --no-tags origin "$REV" && break
+            sleep $((i * 4))
+          done
+          git -C build/IndustrialContinuum checkout -q --detach FETCH_HEAD
+          test "$(git -C build/IndustrialContinuum rev-parse HEAD)" = "$REV"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: steps.target.outputs.changed == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        if: steps.target.outputs.changed == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.target.outputs.changed == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Update sdk.lock.json, bump version, and verify with new CLI
+        if: steps.target.outputs.changed == 'true'
+        id: update
+        env:
+          REPO: ${{ steps.target.outputs.repo }}
+          REV: ${{ steps.target.outputs.rev }}
+          MOD_VER: ${{ steps.target.outputs.mod_version }}
+          BUMP: ${{ steps.target.outputs.bump }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -n --arg repository "$REPO" --arg revision "$REV" \
+            '{repository: $repository, revision: $revision}' > sdk.lock.json
+
+          NEXT_VER=$(node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+            const bump = process.env.BUMP || "patch";
+            let [maj, min, pat] = pkg.version.split(".").map(Number);
+            if (bump === "minor") { min += 1; pat = 0; }
+            else if (bump === "patch") { pat += 1; }
+            const next = `${maj}.${min}.${pat}`;
+            if (bump !== "none") {
+              pkg.version = next;
+              lock.version = next;
+              if (lock.packages && lock.packages[""]) lock.packages[""].version = next;
+              fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+              fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+              const date = new Date().toISOString().slice(0, 10);
+              const modDesc = process.env.MOD_VER ? `Industrial Continuum \`v${process.env.MOD_VER}\` (\`${process.env.REV.slice(0, 8)}\`)` : `Industrial Continuum \`${process.env.REV.slice(0, 8)}\``;
+              const entry = `## ${next} (${date})\n\n- Updated bundled MI PLC CLI, target headers, and examples to ${modDesc}.\n`;
+              const cl = fs.existsSync("CHANGELOG.md") ? fs.readFileSync("CHANGELOG.md", "utf8") : "# Changelog\n";
+              const updated = cl.replace(/^# Changelog\r?\n\r?\n?/, `# Changelog\n\n${entry}\n`);
+              fs.writeFileSync("CHANGELOG.md", updated);
+            }
+            process.stdout.write(next);
+          ')
+          echo "next_version=$NEXT_VER" >> "$GITHUB_OUTPUT"
+
+          (cd build/IndustrialContinuum && chmod +x gradlew && ./gradlew :mi-plc:cliJar --console=plain --no-daemon)
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm test
+          npm run package
+
+      - name: Open or update SDK sync pull request
+        if: steps.target.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.VSCODE_SYNC_TOKEN || github.token }}
+          LABEL: ${{ steps.target.outputs.label }}
+          MOD_VER: ${{ steps.target.outputs.mod_version }}
+          REV: ${{ steps.target.outputs.rev }}
+          NEXT_VER: ${{ steps.update.outputs.next_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BRANCH="chore/sync-sdk-$LABEL"
+          git checkout -q -B "$BRANCH"
+          git add sdk.lock.json package.json package-lock.json CHANGELOG.md
+          TITLE="Sync MI PLC SDK to Industrial Continuum ${MOD_VER:+v$MOD_VER }(${REV:0:8})"
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "$TITLE"
+          git push -f origin "HEAD:refs/heads/$BRANCH"
+
+          BODY=$(printf 'Automated SDK synchronization triggered by Industrial Continuum %s(`%s`).\n\n- Updated `sdk.lock.json` to `%s`\n- Prepared extension version `%s` in `package.json`, `package-lock.json`, and `CHANGELOG.md`\n- Verified `:mi-plc:cliJar`, `npm run check`, `npm test`, and `npm run package`\n\nMerging this PR into `main` will run the full VS Code editor test suite (`ci.yml`) and, once green, automatically publish `v%s` via `release.yml`.\n' \
+            "${MOD_VER:+\`v$MOD_VER\` }" "${REV:0:12}" "$REV" "$NEXT_VER" "$NEXT_VER")
+          EXISTING=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh pr edit "$EXISTING" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

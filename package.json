@@ -1,14 +1,14 @@
 {
   "name": "modernindustry-plc",
-  "displayName": "ModernIndustry PLC",
+  "displayName": "Industrial Continuum PLC",
   "description": "%description%",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "publisher": "MuXue1230-owo",
   "private": true,
   "license": "LGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode.git"
+    "url": "https://github.com/MuXue1230-owo/IndustrialContinuum-PLC-VSCode.git"
   },
   "engines": {
     "vscode": "^1.95.0"
@@ -24,7 +24,7 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:editor": "node scripts/editor-test.mjs",
     "vscode:prepublish": "npm run check && npm run build",
-    "package": "vsce package --no-dependencies --out build/modernindustry-plc.vsix"
+    "package": "vsce package --no-dependencies --out build/industrial-continuum-plc.vsix"
   },
   "dependencies": {
     "vscode-languageclient": "9.0.1",
@@ -41,7 +41,8 @@
     "typescript": "5.9.3"
   },
   "keywords": [
-    "ModernIndustry",
+    "Industrial Continuum",
+    "InCon",
     "PLC",
     "Minecraft",
     "CISC",
@@ -214,7 +215,7 @@
       }
     ],
     "configuration": {
-      "title": "ModernIndustry PLC",
+      "title": "Industrial Continuum PLC",
       "properties": {
         "miPlc.java": {
           "type": "string",
@@ -261,54 +262,54 @@
       {
         "command": "miPlc.newProject",
         "title": "%cmd.newProject%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.build",
         "title": "%cmd.build%",
-        "category": "ModernIndustry",
+        "category": "Industrial Continuum",
         "icon": "$(tools)"
       },
       {
         "command": "miPlc.check",
         "title": "%cmd.check%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.simulate",
         "title": "%cmd.simulate%",
-        "category": "ModernIndustry",
+        "category": "Industrial Continuum",
         "icon": "$(debug-start)"
       },
       {
         "command": "miPlc.test",
         "title": "%cmd.test%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.showAssembly",
         "title": "%cmd.showAssembly%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.disassemble",
         "title": "%cmd.disassemble%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.selectCPU",
         "title": "%cmd.selectCPU%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.headers",
         "title": "%cmd.headers%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       },
       {
         "command": "miPlc.miC",
         "title": "%cmd.miC%",
-        "category": "ModernIndustry"
+        "category": "Industrial Continuum"
       }
     ],
     "menus": {

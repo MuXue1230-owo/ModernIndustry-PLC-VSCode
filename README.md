@@ -1,15 +1,15 @@
-# ModernIndustry PLC
+# Industrial Continuum PLC
 
-Write and test controller programs for the [ModernIndustry Minecraft mod](https://github.com/MuXue1230-owo/ModernIndustry) in VS Code. Simulate a flooded mine, check that the pump starts, and build a binary ROM image for the controller in your world.
+Write and test controller programs for the [Industrial Continuum (InCon) Minecraft mod](https://github.com/MuXue1230-owo/IndustrialContinuum) (formerly ModernIndustry) in VS Code. Simulate a flooded mine, check that the pump starts, and build a binary ROM image for the controller in your world.
 
 The extension includes the MI PLC compiler and `miplcstd.h`. Compilation, diagnostics and simulation run locally. You need **Java 21 or later**. You can test a program without launching Minecraft.
 
-[Chinese guide](https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode/blob/main/README.zh-CN.md) · [Example programs](https://github.com/MuXue1230-owo/ModernIndustry/tree/main/mi-plc/examples) · [Report an issue](https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode/issues)
+[Chinese guide](https://github.com/MuXue1230-owo/IndustrialContinuum-PLC-VSCode/blob/main/README.zh-CN.md) · [Example programs](https://github.com/MuXue1230-owo/IndustrialContinuum/tree/main/mi-plc/examples) · [Report an issue](https://github.com/MuXue1230-owo/IndustrialContinuum-PLC-VSCode/issues)
 
 ## Run your first pump test
 
-1. [Install ModernIndustry PLC](https://marketplace.visualstudio.com/items?itemName=MuXue1230-owo.modernindustry-plc) and open a trusted project folder in VS Code.
-2. Open the Command Palette and run **ModernIndustry: Create PLC Project**. Choose **C · miplcstd.h**, pick a project folder and open `main.c`.
+1. [Install Industrial Continuum PLC](https://marketplace.visualstudio.com/items?itemName=MuXue1230-owo.modernindustry-plc) and open a trusted project folder in VS Code.
+2. Open the Command Palette and run **Industrial Continuum: Create PLC Project**. Choose **C · miplcstd.h**, pick a project folder and open `main.c`.
 3. Run **Test Program**. The example sets `rig.FLOODED` to `1` and expects `drain.RUN` to be `1`. Change both values to `0` in `mi-plc.json`, save and run the test again to check that the pump stops.
 4. Run **Build ROM** to write `build/main.mirm`. Check the controller hardware and device bindings in Minecraft before you flash the ROM. Offline tests use simulated signals and leave your world untouched.
 
@@ -50,7 +50,7 @@ Use **Show Generated Assembly** to inspect the compiler output and **Disassemble
 2. Change `ram` to `32768` in `mi-plc.json`. The original test should fail with `@HOLD` equal to 64. Set `expect` to `{"@HOLD":64,"@VIDEO":0,"@TTY_BYTES":9}` to check this path. The ninth byte is the newline. Restore the original settings before building a bootable ROM.
 3. Run **Build ROM**. In Minecraft, fit a blank chip in **B** on a stopped factory controller. Open **BIOS**, drag in `build/boot.mirm` and confirm the target. Keep the source folder for future edits. Removing the B chip while stopped restores the built-in console.
 
-For the register display, choose **BIOS · RISC ASM** or **BIOS · CISC ASM** and select the installed CPU. The template includes the scrolling routine and font. Hover over `SVC #24` or `INT 24` to see how the firmware installs the display entry. The test checks `@VIDEO=1`. Build and import `build/diagnostic.mirm` into B. The editor tests a cold start with an empty main socket. Use the [CLI](https://github.com/MuXue1230-owo/ModernIndustry/tree/main/mi-plc) for tests with a main or rescue image.
+For the register display, choose **BIOS · RISC ASM** or **BIOS · CISC ASM** and select the installed CPU. The template includes the scrolling routine and font. Hover over `SVC #24` or `INT 24` to see how the firmware installs the display entry. The test checks `@VIDEO=1`. Build and import `build/diagnostic.mirm` into B. The editor tests a cold start with an empty main socket. Use the [CLI](https://github.com/MuXue1230-owo/IndustrialContinuum/tree/main/mi-plc) for tests with a main or rescue image.
 
 ## Use local and shared C headers
 
@@ -95,8 +95,8 @@ Use `modules` for external assembly files, `libraries` for program libraries and
 
 ## Install offline or build from source
 
-Download the VSIX artifact from a successful [build](https://github.com/MuXue1230-owo/ModernIndustry-PLC-VSCode/actions/workflows/ci.yml), extract it, then run **Extensions: Install from VSIX**.
+Download the VSIX from [GitHub Releases](https://github.com/MuXue1230-owo/IndustrialContinuum-PLC-VSCode/releases) or a successful [CI build](https://github.com/MuXue1230-owo/IndustrialContinuum-PLC-VSCode/actions/workflows/ci.yml), then run **Extensions: Install from VSIX**.
 
-Use Node.js 24, Java 21 and the [ModernIndustry](https://github.com/MuXue1230-owo/ModernIndustry) revision in [sdk.lock.json](sdk.lock.json). Build `:mi-plc:cliJar` in that checkout and point `MI_SOURCE_DIR` at its root. Then run `npm ci`, `npm run check`, `npm test`, `npm run test:editor` and `npm run package`. Set `MI_VSCODE` to an existing VS Code executable to use it for the isolated extension tests. The VSIX is written to `build/modernindustry-plc.vsix`.
+Use Node.js 24, Java 21 and the [Industrial Continuum](https://github.com/MuXue1230-owo/IndustrialContinuum) revision in [sdk.lock.json](sdk.lock.json). Build `:mi-plc:cliJar` in that checkout and point `MI_SOURCE_DIR` at its root. Then run `npm ci`, `npm run check`, `npm test`, `npm run test:editor` and `npm run package`. Set `MI_VSCODE` to an existing VS Code executable to use it for the isolated extension tests. The VSIX is written to `build/industrial-continuum-plc.vsix`.
 
 The extension and bundled MI PLC compiler are distributed under [LGPL-3.0-only](LICENSE). See [COPYING](COPYING) and the third-party notices inside the VSIX.

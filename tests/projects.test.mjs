@@ -60,12 +60,16 @@ test('all five CPUs install the editable BIOS console and produce the same bytes
         assert.equal(image.subarray(0, 4).toString(), 'MIRM');
         assert.equal(hash(image), live.stdout.match(/MIRM_SHA256=(\w+)/)[1]);
         assert.equal(image[4], cpu.startsWith('risc') ? 1 : 2);
-        const loop = cpu.startsWith('risc') ? 'B main' : 'JMP main';
-        const bad = readFileSync(p.entry, 'utf8').replace(/^main:\s*\n.*$/m, 'main:\n    ' + loop);
+        const badOp = cpu.startsWith('risc')
+            ? 'MOV R0, #1\n    MOV R1, #0\n    UDIV R0, R0, R1'
+            : cpu === 'cisc_2'
+                ? 'MOV AX, 1\n    MOV BX, 0\n    UDIV AX, BX'
+                : 'MOV EAX, 1\n    MOV EBX, 0\n    UDIV EAX, EBX';
+        const bad = readFileSync(p.entry, 'utf8').replace(/^main:\s*\n.*$/m, 'main:\n    ' + badOp);
         writeFileSync(p.entry, bad);
         const fault = await api.execute(cfg, api.invocation(p, 'build'));
         assert.notEqual(fault.code, 0, fault.stdout);
-        assert.match(fault.stderr, /WATCHDOG/i);
+        assert.match(fault.stderr, /DIV_ZERO|FAULT/i);
         assert.deepEqual(readFileSync(p.output), image);
     });
 });

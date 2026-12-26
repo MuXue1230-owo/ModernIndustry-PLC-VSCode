@@ -1,0 +1,349 @@
+name: Release
+
+# Releases a verified, attested VSIX to GitHub Releases, VS Code Marketplace, and (optionally) Open VSX.
+# Triggers either:
+#   1) Automatically after the "VSIX" CI workflow succeeds on main when package.json's version has no release yet.
+#   2) Manually via workflow_dispatch (optionally specifying version; defaults to package.json version).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional semver version (must match package.json if set; leave blank to use package.json)
+        required: false
+        default: ''
+        type: string
+  workflow_run:
+    workflows: ['VSIX']
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: industrial-continuum-plc-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'MuXue1230-owo/IndustrialContinuum-PLC-VSCode' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
+      vsix: ${{ steps.check.outputs.vsix }}
+    steps:
+      - name: Check target commit, package version, CI success, and existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')
+          if [ "$EVENT_NAME" = "workflow_run" ] && [ "$RUN_SHA" != "$SHA" ]; then
+            echo "::notice::main has moved past $RUN_SHA (now $SHA); skipping superseded workflow_run"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          fmt=sha1
+          if [ "${#SHA}" = 64 ]; then fmt=sha256; fi
+          git init -q --object-format="$fmt" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth=1 --no-tags origin "$SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SHA"
+
+          VERSION=$(jq -er '.version' package.json)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$VERSION" ]; then
+            echo "::error::Input version ($INPUT_VERSION) does not match package.json ($VERSION)"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          VSIX="industrial-continuum-plc-$VERSION.vsix"
+
+          # Verify CI (ci.yml) succeeded on this exact commit.
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=20" |
+            jq -e --arg sha "$SHA" '[.workflow_runs[] | select(.head_sha == $sha and .conclusion == "success")] | length > 0' >/dev/null
+
+          # Check whether release tag already exists.
+          EXISTS=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName |
+            jq -r --arg tag "$TAG" 'any(.[]; .tagName == $tag)')
+          if [ "$EXISTS" = "true" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::Release $TAG already exists"
+              exit 1
+            fi
+            echo "::notice::Release $TAG already exists; nothing to release"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "vsix=$VSIX" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      manifest: ${{ steps.pack.outputs.manifest }}
+    steps:
+      - name: Check out exact tested commit and pinned Industrial Continuum SDK
+        env:
+          SHA: ${{ needs.plan.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout() {
+            local url="$1" revision="$2" dir="$3" fmt=sha1
+            if [ "${#revision}" = 64 ]; then fmt=sha256; fi
+            git init -q --object-format="$fmt" "$dir"
+            git -C "$dir" remote add origin "$url"
+            for i in 1 2 3; do
+              git -C "$dir" fetch -q --depth=1 --no-tags origin "$revision" && break
+              sleep $((i * 4))
+            done
+            git -C "$dir" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$dir" rev-parse HEAD)" = "$revision"
+          }
+          checkout "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$SHA" .
+          checkout "$(jq -r .repository sdk.lock.json)" "$(jq -r .revision sdk.lock.json)" build/IndustrialContinuum
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          cache-read-only: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build pinned MI PLC CLI
+        working-directory: build/IndustrialContinuum
+        run: |
+          chmod +x gradlew
+          ./gradlew :mi-plc:cliJar --console=plain --no-daemon
+      - name: Build, test, and package VSIX
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VSIX: ${{ needs.plan.outputs.vsix }}
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm test
+          mkdir -p dist
+          npx vsce package --no-dependencies --out "dist/$VSIX"
+          unzip -tq "dist/$VSIX"
+          unzip -p "dist/$VSIX" extension/package.json | jq -e --arg v "$VERSION" '.version == $v' >/dev/null
+
+          SDK_REPO=$(jq -r .repository sdk.lock.json)
+          SDK_REV=$(jq -r .revision sdk.lock.json)
+          if [ -f CHANGELOG.md ]; then
+            awk -v v="$VERSION" '
+              /^## / { if (on) exit; if ($2 == v || index($2, v " ") == 1 || index($2, v "（") == 1) { on = 1; next } }
+              on { print }
+            ' CHANGELOG.md > dist/notes.md
+          fi
+          if [ ! -s dist/notes.md ] || ! grep -q '[^[:space:]]' dist/notes.md; then
+            printf 'Industrial Continuum PLC %s\n\nBundled MI PLC CLI from `%s` (`%s`).\n' \
+              "$VERSION" "$SDK_REPO" "${SDK_REV:0:12}" > dist/notes.md
+          fi
+          printf '\n[Build provenance](%s/%s/actions/runs/%s) · [Source commit](%s/%s/commit/%s) · Bundled SDK `%s`\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SHA" "${SDK_REV:0:12}" >> dist/notes.md
+
+          cd dist
+          {
+            echo "# repository=$GITHUB_REPOSITORY"
+            echo "# commit=$SHA"
+            echo "# tag=$TAG"
+            echo "# sdk_repository=$SDK_REPO"
+            echo "# sdk_revision=$SDK_REV"
+            echo "# workflow=$GITHUB_WORKFLOW_REF"
+            echo "# run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+            sha256sum "$VSIX"
+          } > SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          echo "manifest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload immutable release artifact
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  attest:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify manifest
+        working-directory: dist
+        env:
+          MANIFEST: ${{ needs.build.outputs.manifest }}
+        run: |
+          echo "$MANIFEST  SHA256SUMS" | sha256sum --strict -c -
+          sha256sum --strict -c SHA256SUMS
+      - name: Attest VSIX and manifest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          create-storage-record: false
+          subject-path: |
+            dist/${{ needs.plan.outputs.vsix }}
+            dist/SHA256SUMS
+
+  publish:
+    needs: [plan, build, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify provenance and publish GitHub Release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: ${{ needs.build.outputs.manifest }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VSIX: ${{ needs.plan.outputs.vsix }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$MANIFEST  SHA256SUMS" | sha256sum --strict -c -
+          sha256sum --strict -c SHA256SUMS
+          grep -Fx "# commit=$SHA" SHA256SUMS
+          grep -Fx "# tag=$TAG" SHA256SUMS
+          for file in "$VSIX" SHA256SUMS; do
+            for delay in 3 6 12 24 48 0; do
+              if gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+                --source-ref refs/heads/main --deny-self-hosted-runners; then
+                break
+              fi
+              if (( delay == 0 )); then exit 1; fi
+              sleep "$delay"
+            done
+          done
+
+          repo="$GITHUB_REPOSITORY"
+          gh release list --repo "$repo" --limit 100 --json tagName |
+            jq -e --arg tag "$TAG" 'all(.[]; .tagName != $tag)'
+          refs=$(gh api "repos/$repo/git/matching-refs/tags/$TAG")
+          if ! jq -e --arg ref "refs/tags/$TAG" 'any(.[]; .ref == $ref)' <<< "$refs" >/dev/null; then
+            gh api --method POST "repos/$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA"
+          fi
+          test "$(gh api "repos/$repo/git/ref/tags/$TAG" --jq '.object.sha')" = "$SHA"
+
+          files=("$VSIX" SHA256SUMS)
+          gh release create "$TAG" "${files[@]}" --repo "$repo" --verify-tag --draft \
+            --target "$SHA" --title "Industrial Continuum PLC $VERSION" --notes-file notes.md
+          draft=$(gh api "repos/$repo/releases?per_page=100" |
+            jq -ce --arg tag "$TAG" '[.[] | select(.tag_name == $tag and .draft)] |
+              select(length == 1) | .[0] | select((.assets | length) == 2)')
+          id=$(jq -er '.id' <<< "$draft")
+          mkdir check
+          for file in "${files[@]}"; do
+            asset=$(jq -er --arg name "$file" '.assets[] | select(.name == $name and .state == "uploaded") | .id' <<< "$draft")
+            gh api "repos/$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "check/$file"
+            cmp "$file" "check/$file"
+          done
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=true \
+            --jq '.html_url' | tee -a "$GITHUB_STEP_SUMMARY"
+
+  marketplace:
+    needs: [plan, build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify attested VSIX before marketplace publish
+        working-directory: dist
+        env:
+          MANIFEST: ${{ needs.build.outputs.manifest }}
+        run: |
+          echo "$MANIFEST  SHA256SUMS" | sha256sum --strict -c -
+          sha256sum --strict -c SHA256SUMS
+      - name: Publish to Visual Studio Marketplace
+        working-directory: dist
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VSIX: ${{ needs.plan.outputs.vsix }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::notice::VSCE_PAT secret is not configured; skipping Visual Studio Marketplace publish."
+            exit 0
+          fi
+          npx --yes @vscode/vsce@4.1.1 publish --packagePath "$VSIX"
+          echo "Published $VSIX to Visual Studio Marketplace" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish to Open VSX Registry (optional)
+        working-directory: dist
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VSIX: ${{ needs.plan.outputs.vsix }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::OVSX_PAT secret is not configured; skipping Open VSX publish."
+            exit 0
+          fi
+          npx --yes ovsx@0.10.10 publish "$VSIX" -p "$OVSX_PAT"
+          echo "Published $VSIX to Open VSX Registry" >> "$GITHUB_STEP_SUMMARY"

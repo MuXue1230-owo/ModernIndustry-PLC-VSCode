@@ -1,5 +1,5 @@
 {
-  "description": "Build, check and simulate ModernIndustry PLC programs for RISC and CISC controllers.",
+  "description": "Build, check and simulate Industrial Continuum (InCon) PLC programs for RISC and CISC controllers.",
   "trust": "Trust this workspace to run the Java compiler and build tasks.",
   "task.project": "Path to mi-plc.json relative to the workspace folder.",
   "cmd.newProject": "Create PLC Project",

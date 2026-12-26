@@ -66,7 +66,7 @@ function updateStatus() {
 async function start(context: vscode.ExtensionContext) {
     if (client || !workspace.isTrusted) return;
     const watcher = workspace.createFileSystemWatcher('**/{mi-plc.json,*.h,*.zip,*.mrasm,*.mcasm,*.mipl,*.miplc,*.c,*.ld,*.st,*.sfc,*.fbd,*.rules}');
-    const c = new LanguageClient('modernindustry-plc', 'ModernIndustry PLC', {
+    const c = new LanguageClient('industrial-continuum-plc', 'Industrial Continuum PLC', {
         module: join(sdk, 'server.cjs'), transport: TransportKind.ipc,
     }, {
         documentSelector: [
@@ -203,7 +203,7 @@ async function run(action: Action, supplied?: vscode.Uri): Promise<Result | unde
 
 export async function activate(context: vscode.ExtensionContext) {
     sdk = context.asAbsolutePath('out');
-    output = window.createOutputChannel('ModernIndustry PLC');
+    output = window.createOutputChannel('Industrial Continuum PLC');
     status = window.createStatusBarItem(vscode.StatusBarAlignment.Left, 30);
     status.command = 'miPlc.selectCPU';
     const report = (error: unknown) => {
